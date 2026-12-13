@@ -51,7 +51,7 @@ private:
     std::vector<Entry> entries_;
     std::vector<Line> header_;
     std::unordered_map<std::size_t, Line> row_cache_;
-    std::array<Fl_Color,18> colors_{};
+    std::array<Fl_Color,19> colors_{};
     Fl_Color background_ = FL_WHITE;
     std::string model_path_;
     std::optional<Entry> pending_open_;

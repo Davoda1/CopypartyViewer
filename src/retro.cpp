@@ -61,10 +61,15 @@ std::size_t columns(std::string_view text) {
     }
     return result;
 }
+// Styles A through R belong to the terminal. Keep count markers separate
+// so the server's ANSI white stays white even on a dark background.
+constexpr char count_marker = 'S';
 std::size_t style_index(char style) {
-    return style >= 'A' && style <= 'R' ? static_cast<std::size_t>(style - 'A') : 0;
+    return style >= 'A' && style <= count_marker ? static_cast<std::size_t>(style - 'A') : 0;
 }
-Fl_Font style_font(std::size_t style) {return style == 1 || style >= 10 ? FL_COURIER_BOLD : FL_COURIER;}
+Fl_Font style_font(std::size_t style) {
+    return style == 1 || (style >= 10 && style < style_index(count_marker)) ? FL_COURIER_BOLD : FL_COURIER;
+}
 
 void reverse_sgr(std::string_view args, bool& reverse) {
     std::vector<int> values;
@@ -249,7 +254,7 @@ RetroListing::Line& RetroListing::row_line(std::size_t row) {
             const auto width = columns(value);
             const auto field = std::string(width < 6 ? 6 - width : 0, ' ') + value + " ";
             line.text.insert(line.name_begin, field);
-            line.styles.insert(line.name_begin, field.size(), entry.item_count ? 'A' : 'J');
+            line.styles.insert(line.name_begin, field.size(), entry.item_count ? 'A' : count_marker);
             line.reversed.insert(line.reversed.begin() + static_cast<std::ptrdiff_t>(line.name_begin),
                                  field.size(), 0);
             line.name_begin += field.size();
@@ -265,6 +270,7 @@ void RetroListing::palette(bool dark) {
         std::array<Fl_Color,8>{fl_rgb_color(28,34,40),fl_rgb_color(174,32,39),fl_rgb_color(18,113,45),fl_rgb_color(137,97,0),fl_rgb_color(30,80,171),fl_rgb_color(137,42,151),fl_rgb_color(0,111,126),fl_rgb_color(98,105,115)};
     colors_[0] = colors_[1] = dark ? fl_rgb_color(233,236,240) : fl_rgb_color(27,33,40);
     for (std::size_t i=0;i<basic.size();++i) colors_[i+2]=colors_[i+10]=basic[i];
+    colors_[style_index(count_marker)] = dark ? fl_rgb_color(168,174,182) : fl_rgb_color(100,107,115);
     color(background_); redraw();
 }
 void RetroListing::metrics() {

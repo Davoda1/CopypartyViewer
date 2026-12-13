@@ -90,15 +90,25 @@ int main() {
         auto reversed=listing.entries;std::reverse(reversed.begin(),reversed.end());
         const auto before=opened.size();view->set_listing(listing,reversed,false);Fl::check();
         check(opened.size()==before,"model replacement cancels stale click callback");
-        click(*view,name_x,row0y);
-        check(opened.back()==reversed.front().path,"sorting uses the displayed entry's identity");
         auto folder = reversed.front();
+        // The folder has a hidden size. Its spaces and the previous file's
+        // digits can have different advances under a substituted Courier font.
+        const auto folder_ansi = cpv::terminal_entry_ansi(folder,false);
+        raw.assign(folder_ansi.begin(),folder_ansi.end());
+        const auto folder_line = cpv::prepare_text(raw);
+        const auto folder_prefix = folder_line.substr(0,folder_line.size()-folder.name.size()-1);
+        fl_font(FL_COURIER,cpv::RetroListing::text_size);
+        const double folder_x = view->x()+1+12+fl_width(folder_prefix.c_str());
+        const int count_x = static_cast<int>(std::lround(folder_x+fl_width("   ")));
+        const int counted_name_x = static_cast<int>(std::lround(folder_x+fl_width("     ? ")))+5;
+        click(*view,static_cast<int>(std::lround(folder_x))+5,row0y);
+        check(opened.size()==before+1 && opened.back()==folder.path,"sorting uses the displayed entry's identity");
         check(cpv::item_count_text(folder) == "…", "pending count has its own marker");
         check(cpv::item_count_text(reversed.back()) == "—", "file rows show a dash");
         view->set_listing(listing,reversed,false,true);
         Fl::check();
         const auto before_counts = opened.size();
-        click(*view,name_x + static_cast<int>(4*cell),row0y);
+        click(*view,count_x,row0y);
         check(opened.size() == before_counts, "count column is outside the name link");
         folder.item_count = 0;
         view->update_count(0,folder);
@@ -111,7 +121,7 @@ int main() {
         folder.count_unavailable = true;
         check(cpv::item_count_text(folder) == "?", "unavailable is distinct from zero");
         view->update_count(0,folder);
-        click(*view,name_x + static_cast<int>(9*cell),row0y);
+        click(*view,counted_name_x,row0y);
         check(opened.size() == before_counts + 1 && opened.back() == folder.path,
               "in-place count changes preserve the folder's click target after sorting");
         cpv::Listing large=listing;large.entries.clear();
