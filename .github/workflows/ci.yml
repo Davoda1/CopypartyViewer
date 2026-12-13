@@ -123,7 +123,7 @@ jobs:
           $compiler = & g++ -dumpfullversion
           Add-Content $env:GITHUB_OUTPUT "identity=$compiler-$env:ImageVersion"
           g++ --version
-          mingw32-make --version
+          ninja --version
           nasm --version
           cmake --version
       - name: Restore pinned static dependency build
@@ -131,12 +131,18 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/ci/deps
-          key: deps-windows-${{ steps.toolchain.outputs.identity }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'vendor/dependencies.json', 'vendor/sources/SHA256SUMS') }}
+          key: deps-windows-ninja-${{ steps.toolchain.outputs.identity }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'vendor/dependencies.json', 'vendor/sources/SHA256SUMS') }}
+      - name: Configure Ninja with native MinGW
+        run: >-
+          cmake -S . -B build/ci -G Ninja
+          -DCMAKE_C_COMPILER=C:/mingw64/bin/gcc.exe
+          -DCMAKE_CXX_COMPILER=C:/mingw64/bin/g++.exe
+          -DCMAKE_RC_COMPILER=C:/mingw64/bin/windres.exe
+          -DCPV_JOBS=4 -DCPV_VERIFY_PUBLIC_DEFAULTS=ON
+          -DCPV_TEST_HTTP=ON -DCPV_TEST_RETRO=ON
       - name: Build pinned dependencies
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          mingw32-make deps BUILD_DIR=build/ci JOBS=3 'CMAKE_ARGS=-DCPV_VERIFY_PUBLIC_DEFAULTS=ON -DCPV_TEST_HTTP=ON -DCPV_TEST_RETRO=ON'
+        # One external project at a time, with up to four compiler jobs inside it.
+        run: cmake --build build/ci --target deps --parallel 1
       - name: Save trusted dependency cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.deps-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -144,10 +150,7 @@ jobs:
           path: build/ci/deps
           key: ${{ steps.deps-cache.outputs.cache-primary-key }}
       - name: Build the application and regression executables
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          mingw32-make build BUILD_DIR=build/ci JOBS=3 'CMAKE_ARGS=-DCPV_VERIFY_PUBLIC_DEFAULTS=ON -DCPV_TEST_HTTP=ON -DCPV_TEST_RETRO=ON'
+        run: cmake --build build/ci --target cpv-app --parallel 1
       - name: Verify configured suites and run all native regression checks
         run: |
           $ErrorActionPreference = 'Stop'

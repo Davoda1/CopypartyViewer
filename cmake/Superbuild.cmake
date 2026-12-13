@@ -55,6 +55,12 @@ if(CMAKE_RC_FLAGS)
   string(REPLACE "\"" "\\\"" cpv_forwarded_rc_flags "${CMAKE_RC_FLAGS}")
   list(APPEND common "-DCMAKE_RC_FLAGS=${cpv_forwarded_rc_flags}")
 endif()
+set(dependency_output LOG_CONFIGURE ON LOG_BUILD ON)
+if(WIN32 AND CMAKE_GENERATOR STREQUAL "Ninja")
+  # Let the child CMake and Ninja processes report the active check or
+  # compilation unit directly, even if a build is interrupted.
+  set(dependency_output USES_TERMINAL_CONFIGURE ON USES_TERMINAL_BUILD ON)
+endif()
 function(cpv_dep name)
   cmake_parse_arguments(D "" "" "ARGS;DEPENDS" ${ARGN})
   set(archive "${CMAKE_SOURCE_DIR}/vendor/sources/${CPV_${name}_FILE}")
@@ -84,7 +90,7 @@ function(cpv_dep name)
     BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --parallel ${CPV_JOBS}
     INSTALL_COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR>
     DEPENDS ${D_DEPENDS}
-    LOG_DOWNLOAD ON LOG_CONFIGURE ON LOG_BUILD ON LOG_INSTALL ON
+    LOG_DOWNLOAD ON ${dependency_output} LOG_INSTALL ON
     LOG_OUTPUT_ON_FAILURE ON)
 endfunction()
 

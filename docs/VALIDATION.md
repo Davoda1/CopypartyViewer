@@ -29,8 +29,12 @@ Two files and two folders produced four items. A folder with three files showed 
 
 The compatibility build includes FLTK's native Wayland and X11 backends. Wayland checks ran under a headless Weston compositor with X11 display access removed. Protocol events confirmed the application ID, configured surfaces and native window commits. Tests covered automatic selection, the forced Wayland backend, Settings, Save As cancellation, close handling and preservation of previous X11 coordinates. X11 checks covered sorting, keyboard navigation, both appearance modes, preview layout and long Source lines.
 
+### Windows build and font coverage
+
+A clean Ninja build compiled the seven pinned Windows dependencies with MinGW, followed by the application and test executables. Repeating the dependency command found no work to do. The portable executable reported 3.0.0 under Wine 10. The core, Retro, preview, document, RTF, CSV and text encoding suites passed 1,232 checks in total. The Retro suite also passed with two different substitute fonts measuring 13 and 23 pixels per capital M. The click test measures the folder prefix and spaces with the active font to distinguish the item count from the linked name.
+
 ## Hosted checks and release verification
 
-The [CI workflow](https://github.com/Davoda1/CopypartyViewer/actions/workflows/ci.yml) records native Windows and Ubuntu builds, the eight registered test suites, package verification and Linux CodeQL results for each candidate. The two optional preview harnesses run separately from CTest. Local Windows checks used cross-compilation and PE inspection. The Windows runner supplies native execution.
+The [CI workflow](https://github.com/Davoda1/CopypartyViewer/actions/workflows/ci.yml) records native Windows and Ubuntu builds, the eight registered test suites, package verification and Linux CodeQL results for each candidate. The two optional preview harnesses run separately from CTest. The hosted Windows runner also exercises the authenticated HTTP fixture on native Windows.
 
 The [publication workflow](https://github.com/Davoda1/CopypartyViewer/actions/workflows/publish.yml) checks the selected master commit, release tag, completed CI run, CodeQL analysis and all three binary assets. It verifies the hashes, packaged documentation, notices, executable imports and matching Linux binaries twice before publishing. See the [release](https://github.com/Davoda1/CopypartyViewer/releases/tag/v3.0.0) for the published packages.

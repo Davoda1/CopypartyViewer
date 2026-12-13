@@ -246,7 +246,16 @@ env -u DISPLAY FLTK_BACKEND=wayland build/native/app/retro-tests
 
 ## GitHub CI and releases
 
-The **CI** workflow in `.github/workflows/ci.yml` provides the **Repository**, **Linux** and **Windows** checks. Platform jobs build the pinned dependencies and run all six regression suites with public-default assertions, plus local HTTP and Retro interaction tests. Linux supplies the test display through Xvfb and also runs CodeQL C++ analysis; Windows executes native MinGW-built tests. These are configured checks, not a claim that a particular commit has passed: consult its [Actions run](https://github.com/Davoda1/CopypartyViewer/actions).
+The **CI** workflow in `.github/workflows/ci.yml` provides the **Repository**, **Linux** and **Windows** checks. Platform jobs build the pinned dependencies and run all six regression suites with public-default assertions, plus local HTTP and Retro interaction tests. Linux supplies the test display through Xvfb and also runs CodeQL C++ analysis. Windows executes native MinGW-built tests. See [Actions](https://github.com/Davoda1/CopypartyViewer/actions) for the results of each run.
+
+Windows CI uses Ninja to avoid nested parallel invocations of MinGW Make. It builds one dependency at a time, compiles up to four files in parallel and streams each library's configuration and compilation progress. To reproduce this build in PowerShell, put the MinGW tools, Ninja, CMake and NASM on PATH and start with a fresh build directory.
+
+```powershell
+cmake -S . -B build/ninja -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_RC_COMPILER=windres -DCPV_JOBS=4 -DCPV_VERIFY_PUBLIC_DEFAULTS=ON -DCPV_TEST_HTTP=ON -DCPV_TEST_RETRO=ON
+cmake --build build/ninja --target deps --parallel 1
+cmake --build build/ninja --target cpv-app --parallel 1
+ctest --test-dir build/ninja/app --output-on-failure
+```
 
 The separately dispatched **Publish release** workflow in `.github/workflows/publish.yml` publishes an existing draft. It takes the exact commit, its CI run ID, the draft release ID and the three locally verified binary SHA-256 digests. **Validate draft** waits a bounded time for that exact CI run, checks the commit against `master` and the release tag, and requires exactly the three expected binary assets. It also requires completed CodeQL analysis for that exact commit, without analysis errors/warnings or open findings. It compares the supplied digests with GitHub's asset metadata and freshly downloaded bytes. The separate **Publish** job revalidates the release before publishing it.
 
