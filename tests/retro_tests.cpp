@@ -92,6 +92,28 @@ int main() {
         check(opened.size()==before,"model replacement cancels stale click callback");
         click(*view,name_x,row0y);
         check(opened.back()==reversed.front().path,"sorting uses the displayed entry's identity");
+        auto folder = reversed.front();
+        check(cpv::item_count_text(folder) == "…", "pending count has its own marker");
+        check(cpv::item_count_text(reversed.back()) == "—", "file rows show a dash");
+        view->set_listing(listing,reversed,false,true);
+        Fl::check();
+        const auto before_counts = opened.size();
+        click(*view,name_x + static_cast<int>(4*cell),row0y);
+        check(opened.size() == before_counts, "count column is outside the name link");
+        folder.item_count = 0;
+        view->update_count(0,folder);
+        Fl::check();
+        check(cpv::item_count_text(folder) == "0" && view->selected_entry() &&
+              view->selected_entry()->item_count == 0, "an empty folder retains selection and shows zero");
+        view->update_count(0,reversed.back());
+        check(view->selected_entry()->item_count == 0, "a different path cannot overwrite the selected count");
+        folder.item_count.reset();
+        folder.count_unavailable = true;
+        check(cpv::item_count_text(folder) == "?", "unavailable is distinct from zero");
+        view->update_count(0,folder);
+        click(*view,name_x + static_cast<int>(9*cell),row0y);
+        check(opened.size() == before_counts + 1 && opened.back() == folder.path,
+              "in-place count changes preserve the folder's click target after sorting");
         cpv::Listing large=listing;large.entries.clear();
         for(unsigned i=0;i<1000;++i)large.entries.push_back({"item-"+std::to_string(i),listing.path+std::to_string(i),false,i,1735689600,true,false,{}});
         view->set_listing(large,large.entries);Fl::check();

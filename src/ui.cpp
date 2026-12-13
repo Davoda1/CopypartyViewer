@@ -41,8 +41,10 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #ifdef _WIN32
 # ifndef NOMINMAX
@@ -224,6 +226,16 @@ Geometry on_screen(Geometry g, int min_w, int min_h) {
     return g;
 }
 
+void remember_window(const Fl_Window& window, Geometry& geometry) {
+    // Wayland compositors own top-level positions. Keep the last X11 coordinates.
+    if (!using_wayland()) {
+        geometry.x = window.x();
+        geometry.y = window.y();
+    }
+    geometry.w = window.w();
+    geometry.h = window.h();
+}
+
 class ProgressIndicator : public Fl_Widget {
 public:
     bool running = false;
@@ -340,6 +352,14 @@ public:
 };
 
 class FileTable : public Fl_Table_Row {
+    std::optional<Entry> pending_open;
+    static void open_timeout(void* data) {
+        auto* table = static_cast<FileTable*>(data);
+        if (!table->pending_open) return;
+        auto entry = std::move(*table->pending_open);
+        table->pending_open.reset();
+        if (table->visible() && table->open) table->open(entry);
+    }
 public:
     static constexpr int row_font_size=17;
     static constexpr int header_font_size=16;
@@ -348,23 +368,30 @@ public:
     bool show_directory_sizes=true;
     int sort_column = 0;
     bool descending = false;
-    std::function<void(int)> open;
+    std::function<void(const Entry&)> open;
     std::function<void(int)> sort;
+    ~FileTable() override { cancel_open(); }
+    void cancel_open() {
+        Fl::remove_timeout(open_timeout, this);
+        pending_open.reset();
+    }
     FileTable(int x,int y,int w,int h) : Fl_Table_Row(x,y,w,h) {
         cols(3); col_header(1); col_header_height(32); col_resize(0); row_header(0);
         row_height_all(row_height_pixels); type(SELECT_SINGLE); when(FL_WHEN_RELEASE); box(FL_BORDER_FRAME);
         callback([](Fl_Widget* widget, void*) {
             auto* t = static_cast<FileTable*>(widget);
             if (Fl::event() != FL_RELEASE || Fl::event_button() != FL_LEFT_MOUSE || Fl::event_is_click()==0) return;
-            if (t->callback_context()==CONTEXT_COL_HEADER) { if(t->sort) t->sort(t->callback_col()); }
+            if (t->callback_context()==CONTEXT_COL_HEADER) {
+                const int col = t->callback_col();
+                if (col >= 0 && col < 3 && t->sort) t->sort(col);
+            }
             else if(t->callback_context()==CONTEXT_CELL && t->callback_col()==0 && t->callback_row()>=0) {
-                int row=t->callback_row();
-                // Defer mutation until FLTK finishes dispatching this table event.
-                auto* call=new std::pair<FileTable*,int>(t,row);
-                Fl::add_timeout(0,[](void* v) {
-                    std::unique_ptr<std::pair<FileTable*,int>> p(static_cast<std::pair<FileTable*,int>*>(v));
-                    if(p->first->open) p->first->open(p->second);
-                },call);
+                const auto row = static_cast<std::size_t>(t->callback_row());
+                if (row >= t->entries.size()) return;
+                // Defer navigation with a captured path, never a mutable row number.
+                t->cancel_open();
+                t->pending_open = t->entries[row];
+                Fl::add_timeout(0, open_timeout, t);
             }
         });
         end(); adjust_columns();
@@ -374,18 +401,29 @@ public:
         int available=w()-Fl::box_dw(box())-Fl::box_dw(table_box());
         int viewport_h=h()-Fl::box_dh(box())-Fl::box_dh(table_box())-col_header_height();
         if(table_h>viewport_h)available-=scrollbar_size()?scrollbar_size():Fl::scrollbar_size();
-        const int size_width=112,modified_width=204,name_width=std::max(1,available-size_width-modified_width);
+        const int size_width=112,modified_width=204,count_width=cols()==4?96:0;
+        const int name_width=std::max(1,available-size_width-modified_width-count_width);
         if(col_width(0)!=name_width)col_width(0,name_width);
         if(col_width(1)!=size_width)col_width(1,size_width);
         if(col_width(2)!=modified_width)col_width(2,modified_width);
+        if(count_width&&col_width(3)!=count_width)col_width(3,count_width);
         if(hscrollbar->value()!=0){hscrollbar->value(0);table_scrolled();}
     }
     void resize(int x,int y,int w,int h) override { Fl_Table_Row::resize(x,y,w,h); adjust_columns(); }
     void draw() override {adjust_columns();Fl_Table_Row::draw();}
     int selected() { for(int i=0;i<rows();++i) if(row_selected(i)) return i; return -1; }
+    int first_visible_row() const { return std::max(0,toprow); }
+    int last_visible_row() const { return botrow; }
     int handle(int event) override {
+        // Selecting a non-name cell or sorting must transfer keyboard navigation
+        // from the path field to the listing, just like clicking a name does.
+        if (event == FL_PUSH && Fl::event_button() == FL_LEFT_MOUSE) take_focus();
         if(event==FL_KEYDOWN) {
-            if(Fl::event_key()==FL_Enter || Fl::event_key()==FL_KP_Enter) { int r=selected(); if(r>=0&&open)open(r); return 1; }
+            if(Fl::event_key()==FL_Enter || Fl::event_key()==FL_KP_Enter) {
+                const int row = selected();
+                if (row >= 0 && open) open(entries[std::size_t(row)]);
+                return 1;
+            }
             if(Fl::event_key()==FL_Up || Fl::event_key()==FL_Down || Fl::event_key()==FL_Home || Fl::event_key()==FL_End) {
                 int r=selected(); if(Fl::event_key()==FL_Home)r=0; else if(Fl::event_key()==FL_End)r=rows()-1;
                 else r+=Fl::event_key()==FL_Up?-1:1;
@@ -401,7 +439,7 @@ public:
         if(context==CONTEXT_COL_HEADER) {
             fl_push_clip(X,Y,W,H); fl_color(FL_BACKGROUND_COLOR); fl_rectf(X,Y,W,H);
             fl_color(fl_color_average(muted,FL_BACKGROUND_COLOR,.35f)); fl_line(X,Y+H-1,X+W,Y+H-1);
-            const char* labels[]={"Name","Size","Modified"};
+            const char* labels[]={"Name","Size","Modified","Items"};
             std::string label=labels[col]; if(col==sort_column)label+=descending?"  v":"  ^";
             fl_color(FL_FOREGROUND_COLOR); fl_font(FL_HELVETICA_BOLD,header_font_size);
             fl_draw(label.c_str(),X+10,Y,W-20,H,FL_ALIGN_LEFT); fl_pop_clip(); return;
@@ -424,6 +462,10 @@ public:
                 fl_color(selected_row?FL_WHITE:muted); fl_rect(X+13,icon_y,11,15); fl_line(X+16,icon_y+4,X+21,icon_y+4); fl_line(X+16,icon_y+8,X+21,icon_y+8);
             }
             fl_color(fg); value=e.name; fl_draw(value.c_str(),X+35,Y,W-44,H,FL_ALIGN_LEFT);
+        } else if (col == 3) {
+            if (!e.item_count && !selected_row) fl_color(muted);
+            value = item_count_text(e);
+            fl_draw(value.c_str(),X+10,Y,W-20,H,FL_ALIGN_RIGHT);
         } else {
             bool size_visible=e.size_known&&(!e.directory||show_directory_sizes);
             if(col==1&&size_visible&&!selected_row)fl_color(listing_size_color(e.size));
@@ -451,7 +493,8 @@ public:
 
 struct Location { std::string path; FetchKind kind = FetchKind::Auto; int scroll=0; std::string filter; };
 struct Job {
-    enum class Type { Fetch, Download } type=Type::Fetch;
+    enum class Type { Fetch, Download, Count } type=Type::Fetch;
+    std::optional<std::size_t> item_count;
     Config snapshot;
     Location location;
     std::filesystem::path destination;
@@ -498,7 +541,7 @@ public:
     Fl_Secret_Input* settings_pass=nullptr;
     Fl_Box *settings_error=nullptr,*settings_note=nullptr;
     Fl_Button *settings_save=nullptr,*settings_cancel=nullptr;
-    AnimatedToggle *settings_modern=nullptr,*settings_sizes=nullptr;
+    AnimatedToggle *settings_modern=nullptr,*settings_sizes=nullptr,*settings_counts=nullptr;
     Fl_Choice* settings_code_theme=nullptr;
     Fl_Choice* encoding_choice=nullptr;
     std::vector<std::shared_ptr<Job>> jobs;
@@ -516,6 +559,10 @@ public:
     std::string preview_document_theme;
     bool preview_document_dark=false;
     Listing directory;
+    // Counts belong to a single authenticated listing. A missing map key means
+    // unrequested or pending, and an empty optional means the lookup failed.
+    Config listing_snapshot;
+    std::unordered_map<std::string,std::optional<std::size_t>> item_counts;
     std::string current_path="/", idle_status="Ready", startup_warning;
     int tick_count=0;
     std::chrono::steady_clock::time_point geometry_changed=std::chrono::steady_clock::now();
@@ -527,10 +574,10 @@ public:
         Fl::option(Fl::OPTION_FNFC_USES_GTK,0);
         Fl_Tooltip::delay(.5f); Fl_Tooltip::size(13); Fl_Image::RGB_scaling(FL_RGB_SCALING_BILINEAR);
         set_palette(desktop_dark());
-        config.main_window=on_screen(config.main_window,880,420);
-        auto g=config.main_window;
+        auto g=on_screen(config.main_window,880,420);
         window=std::make_unique<AppWindow>(g.x,g.y,g.w,g.h,"Copyparty Viewer");
-        window->app=this; window->size_range(880,420); window->xclass("CopypartyViewer");
+        window->app=this; window->size_range(880,420);
+        window->xclass(using_wayland() ? "copyparty-viewer" : "CopypartyViewer");
         app_icon=std::make_unique<Fl_PNG_Image>(nullptr,app_png,int(app_png_size));
         if(app_icon->w()>0)window->icon(app_icon.get());
         window->begin();
@@ -590,9 +637,14 @@ public:
         cancel_button->callback([](Fl_Widget*,void* v){static_cast<App*>(v)->cancel_current();},this);
         filter->when(FL_WHEN_CHANGED); filter->callback([](Fl_Widget*,void* v){static_cast<App*>(v)->filter_table();},this);
         window->callback([](Fl_Widget*,void* v){static_cast<App*>(v)->close();},this);
-        table->open=[this](int r){if(r>=0&&r<int(table->entries.size())){auto e=table->entries[std::size_t(r)]; navigate(e.path,e.directory?FetchKind::Listing:FetchKind::File);}};
-        retro->open=[this](const Entry&e){navigate(e.path,e.directory?FetchKind::Listing:FetchKind::File);};
-        table->sort=[this](int col){if(table->sort_column==col)table->descending=!table->descending;else{table->sort_column=col;table->descending=false;}filter_table();};
+        table->open=retro->open=[this](const Entry& entry) {
+            if (directory_view) navigate(entry.path,entry.directory?FetchKind::Listing:FetchKind::File);
+        };
+        table->sort=[this](int col) {
+            table->descending = col == table->sort_column && !table->descending;
+            table->sort_column = col;
+            filter_table(true);
+        };
         hide_content(); cancel_button->hide(); palette_widgets(); layout(); update_navigation();
     }
     ~App() {
@@ -755,12 +807,12 @@ public:
     void remember_geometry(bool immediate=false) {
         if(!window->maximize_active()&&window->shown()&&
            (immediate||std::chrono::steady_clock::now()-geometry_changed>std::chrono::milliseconds(180)))
-            config.main_window={window->x(),window->y(),window->w(),window->h(),false};
+            remember_window(*window,config.main_window);
     }
     void persist() {
         remember_geometry();
         config.main_window.maximized=window->maximize_active()!=0;
-        if(settings&&settings->shown())config.settings_window={settings->x(),settings->y(),settings->w(),settings->h(),false};
+        if(settings&&settings->shown())remember_window(*settings,config.settings_window);
         std::string error;
         if(!save_config(config_path,config,error)){idle_status="Settings could not be saved: "+error;status_text(idle_status);}
     }
@@ -800,6 +852,10 @@ public:
         remember_location();history_index=next;start_fetch(history[std::size_t(next)]);
     }
     void start_fetch(Location loc) {
+        cancel_counts();
+        listing_snapshot = {};
+        table->cancel_open();
+        table->select_all_rows(0);
         ++generation;for(auto&j:jobs)if(j->type==Job::Type::Fetch)j->progress.cancel=true;
         current_path=loc.path;path->value(display_path(loc.path).c_str());config.last_path=loc.path;
         filter->value(loc.filter.c_str()); directory_view=false; file_view=false;update_navigation();
@@ -892,17 +948,108 @@ public:
             job->done.store(true,std::memory_order_release);
         }
     }
-    void filter_table() {
+    void cancel_counts() {
+        for (const auto& job : jobs) {
+            if (job->type == Job::Type::Count) job->progress.cancel = true;
+        }
+        item_counts.clear();
+    }
+    bool apply_cached_count(Entry& entry) const {
+        const auto found = item_counts.find(entry.path);
+        if (found == item_counts.end()) return false;
+        entry.item_count = found->second;
+        entry.count_unavailable = !entry.item_count;
+        return true;
+    }
+    void launch_count(const std::string& directory_path) {
+        auto job = std::make_shared<Job>();
+        job->type = Job::Type::Count;
+        job->generation = generation;
+        job->location.path = directory_path;
+        job->snapshot = listing_snapshot;
+        jobs.push_back(job);
+        try {
+            job->worker = std::thread([job] {
+                try {
+                    job->item_count = fetch_item_count(job->snapshot,job->location.path,job->progress);
+                } catch (const std::exception&) {
+                    // A failed listing is unavailable, including for permission errors.
+                    job->item_count.reset();
+                }
+                job->done.store(true,std::memory_order_release);
+            });
+        } catch (const std::exception&) {
+            job->done.store(true,std::memory_order_release);
+        }
+    }
+    void update_counts() {
+        if (closing || !directory_view || !config.show_directory_counts || !table->rows()) return;
+        const int first = config.modern_ui ? table->first_visible_row() : retro->scroll_position();
+        const int last = config.modern_ui ? table->last_visible_row() : retro->last_visible_row();
+        const int end = std::min(last + 1,table->rows());
+        if (end <= first) return;
+
+        // Derive demand from the live viewport. Scrolling and filtering never
+        // build a backlog, even in directories with tens of thousands of rows.
+        constexpr int prefetch = 2;
+        const int low = std::max(0,first - prefetch);
+        const int high = std::min(end + prefetch,table->rows());
+        auto& rows = table->entries;
+        int available = 2;
+        for (const auto& job : jobs) {
+            if (job->type != Job::Type::Count) continue;
+            --available;
+            const auto matches = [&](const Entry& entry) { return entry.path == job->location.path; };
+            if (std::none_of(rows.begin()+low,rows.begin()+high,matches)) job->progress.cancel = true;
+        }
+        auto request = [&](int row) {
+            auto& entry = rows[std::size_t(row)];
+            if (!entry.directory || entry.item_count || entry.count_unavailable) return;
+            if (apply_cached_count(entry)) {
+                retro->update_count(std::size_t(row),entry);
+                if (table->visible()) table->redraw();
+                return;
+            }
+            if (available == 0) return;
+            for (const auto& job : jobs) {
+                if (job->type == Job::Type::Count && job->location.path == entry.path) return;
+            }
+            launch_count(entry.path);
+            --available;
+        };
+        for (int row = first; row < end; ++row) request(row);
+        for (int row = end; row < high; ++row) request(row);
+        for (int row = first - 1; row >= low; --row) request(row);
+    }
+    void filter_table(bool reorder=false) {
         if(!directory_view)return;
-        std::string needle=lower_ascii(filter->value());table->entries.clear();
-        for(const auto&e:directory.entries)if(needle.empty()||lower_ascii(e.name).find(needle)!=std::string::npos)table->entries.push_back(e);
-        int col=table->sort_column;bool desc=table->descending,show_sizes=config.show_directory_sizes;
-        std::stable_sort(table->entries.begin(),table->entries.end(),[col,desc,show_sizes](const Entry&a,const Entry&b){
-            return entry_less(a,b,col,desc,show_sizes);
-        });
+        table->cancel_open();
+        const int selected = table->selected();
+        const auto selected_path = selected < 0 ? std::string{} : table->entries[std::size_t(selected)].path;
+        // Establish matching name patterns against the complete directory. Filtering
+        // only hides rows, so typing cannot change the order of the remaining entries.
+        if (reorder) {
+            sort_entries(directory.entries,table->sort_column,table->descending,config.show_directory_sizes);
+        }
+        const auto needle = lower_ascii(filter->value());
+        int restored_selection = -1;
+        table->entries.clear();
+        for (const auto& entry : directory.entries) {
+            if (!needle.empty() && lower_ascii(entry.name).find(needle) == std::string::npos) continue;
+            if (entry.path == selected_path) restored_selection = int(table->entries.size());
+            table->entries.push_back(entry);
+            if (config.show_directory_counts && entry.directory) apply_cached_count(table->entries.back());
+        }
         table->show_directory_sizes=config.show_directory_sizes;
-        table->rows(int(table->entries.size()));table->row_height_all(FileTable::row_height_pixels);table->select_all_rows(0);table->adjust_columns();table->redraw();
-        retro->set_listing(directory,table->entries,config.show_directory_sizes);
+        const int columns = config.show_directory_counts ? 4 : 3;
+        if (table->cols() != columns) table->cols(columns);
+        table->rows(int(table->entries.size()));
+        table->row_height_all(FileTable::row_height_pixels);
+        table->select_all_rows(0);
+        if (restored_selection >= 0) table->select_row(restored_selection);
+        table->adjust_columns();
+        table->redraw();
+        retro->set_listing(directory,table->entries,config.show_directory_sizes,config.show_directory_counts);
         if(config.modern_ui){retro->hide();table->show();}else{table->hide();retro->show();}
         auto folders=std::count_if(table->entries.begin(),table->entries.end(),[](const Entry&e){return e.directory;});
         const auto files=table->entries.size()-std::size_t(folders);
@@ -911,6 +1058,11 @@ public:
         status_text(idle_status);
     }
     void complete(const std::shared_ptr<Job>& j) {
+        if (j->type == Job::Type::Count) {
+            if (j->generation == generation && !j->progress.cancel && !closing && config.show_directory_counts)
+                item_counts.emplace(j->location.path,j->item_count);
+            return;
+        }
         if(j->type==Job::Type::Download) {
             if(j->cancelled)idle_status="Download cancelled";
             else if(!j->error.empty()) {
@@ -931,11 +1083,12 @@ public:
         hide_content();
         if(j->is_listing) {
             directory_view=true;directory=std::move(j->listing);
+            listing_snapshot=std::move(j->snapshot);
             if(!directory.path.empty())current_path=directory.path;
             if(current_path.back()!='/')current_path+='/';
             path->value(display_path(current_path).c_str());config.last_path=current_path;
             if(history_index>=0){history[std::size_t(history_index)].path=current_path;history[std::size_t(history_index)].kind=FetchKind::Listing;}
-            filter_table();table->row_position(std::min(j->location.scroll,std::max(0,table->rows()-1)));retro->scroll_position(j->location.scroll);
+            filter_table(true);table->row_position(std::min(j->location.scroll,std::max(0,table->rows()-1)));retro->scroll_position(j->location.scroll);
             if(table->rows()==0){idle_status=*filter->value()?"No matching files":"This directory is empty";status_text(idle_status);}
             if(!j->detail.empty()){idle_status+=" · "+j->detail;status_text(idle_status);}
         }else {
@@ -961,7 +1114,11 @@ public:
     std::shared_ptr<Job> active_job() {
         if(closing)for(auto&j:jobs)if(!j->done.load())return j;
         if(pending_fetch)return pending_fetch;
-        for(auto i=jobs.rbegin();i!=jobs.rend();++i)if(!(*i)->done.load() && ((*i)->type==Job::Type::Download||(*i)->generation==generation))return *i;
+        for(auto i=jobs.rbegin();i!=jobs.rend();++i) {
+            const auto& job = *i;
+            if (job->type == Job::Type::Count || job->done.load()) continue;
+            if (job->type == Job::Type::Download || job->generation == generation) return job;
+        }
         return {};
     }
     void cancel_current() {
@@ -976,6 +1133,7 @@ public:
             else ++it;
         }
         launch_pending();
+        update_counts();
         auto active=active_job();spinner->running=bool(active);spinner->phase=(spinner->phase+1)%12;spinner->redraw();
         if(active){
             cancel_button->show();active->progress.cancel?cancel_button->deactivate():cancel_button->activate();
@@ -1020,6 +1178,7 @@ public:
         if(!settings) {
             auto g=on_screen(config.settings_window,560,570);window->end();
             settings=std::make_unique<SettingsWindow>(g.x,g.y,g.w,g.h,"Copyparty Viewer — Settings");settings->set_non_modal();settings->size_range(560,570);
+            if (using_wayland()) settings->xclass("copyparty-viewer");
             if(app_icon->w()>0)settings->icon(app_icon.get());
             settings->begin();
             auto* heading=new Fl_Box(20,14,520,28,"Connection");heading->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);heading->labelsize(17);heading->labelfont(FL_HELVETICA_BOLD);
@@ -1028,12 +1187,16 @@ public:
             auto* pwd_label=new Fl_Box(20,140,105,28,"Password");pwd_label->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);settings_pass=new Fl_Secret_Input(127,140,413,28);
             settings_note=new Fl_Box(20,180,520,56,"Main-window credentials stay in memory for this session.\nSave here to remember this window's username and password.\nStored credentials use portable, reversible obfuscation.");settings_note->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);settings_note->labelsize(12);settings_note->labelcolor(muted);
             auto* listing_heading=new Fl_Box(20,244,520,28,"Directory listing");listing_heading->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);listing_heading->labelsize(17);listing_heading->labelfont(FL_HELVETICA_BOLD);
-            auto* view_label=new Fl_Box(20,282,150,32,"Directory view");view_label->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);
-            settings_modern=new AnimatedToggle(178,282,250,32,"Retro","Modern");settings_modern->tooltip("Retro terminal-style listing or Modern table · Space toggles; Left/Right selects");
-            auto* sizes_label=new Fl_Box(20,330,150,32,"Directory sizes");sizes_label->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);
-            settings_sizes=new AnimatedToggle(178,330,250,32,"Off","On");settings_sizes->tooltip("Display directory sizes reported by Copyparty in both views");
-            auto* code_label=new Fl_Box(20,380,150,30,"Code theme");code_label->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);
-            settings_code_theme=new Fl_Choice(178,380,250,30);settings_code_theme->textsize(14);
+            auto* view_label=new Fl_Box(20,274,185,32,"Directory view");view_label->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);
+            settings_modern=new AnimatedToggle(210,274,250,32,"Retro","Modern");settings_modern->tooltip("Retro terminal-style listing or Modern table · Space toggles; Left/Right selects");
+            auto* sizes_label=new Fl_Box(20,312,185,32,"Directory sizes");sizes_label->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);
+            settings_sizes=new AnimatedToggle(210,312,250,32,"Off","On");settings_sizes->tooltip("Display directory sizes reported by Copyparty in both views");
+            auto* counts_label=new Fl_Box(20,350,185,32,"Directory item counts");
+            counts_label->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);
+            settings_counts=new AnimatedToggle(210,350,250,32,"Off","On");
+            settings_counts->tooltip("Count files and folders directly inside each directory. A ? means the listing was unavailable.");
+            auto* code_label=new Fl_Box(20,390,185,30,"Code theme");code_label->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);
+            settings_code_theme=new Fl_Choice(210,390,250,30);settings_code_theme->textsize(14);
             for(const auto& theme:document::themes())settings_code_theme->add(theme.label);
             settings_code_theme->tooltip("Colors for source files and Markdown code blocks · follows the operating-system appearance");
             auto* listing_note=new Fl_Box(20,426,520,38,"Code colors apply to source files and Markdown code blocks.\nLight and dark palettes follow your operating system.");listing_note->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);listing_note->labelsize(12);
@@ -1042,15 +1205,16 @@ public:
             settings->end();
             // Position controls explicitly so resizing never shifts the toggle rows.
             settings->resizable(listing_note);
-            settings->layout=[this,heading,listing_heading,listing_note,url_label,usr_label,pwd_label,view_label,sizes_label,code_label]{
+            settings->layout=[this,heading,listing_heading,listing_note,url_label,usr_label,pwd_label,view_label,sizes_label,counts_label,code_label]{
                 int W=settings->w(),H=settings->h();
                 url_label->resize(20,56,105,28);usr_label->resize(20,98,105,28);pwd_label->resize(20,140,105,28);
                 settings_url->resize(127,56,W-147,28);settings_user->resize(127,98,W-147,28);settings_pass->resize(127,140,W-147,28);
                 heading->resize(20,14,W-40,28);settings_note->resize(20,180,W-40,56);
                 listing_heading->resize(20,244,W-40,28);listing_note->resize(20,426,W-40,38);
-                view_label->resize(20,282,150,32);settings_modern->resize(178,282,250,32);
-                sizes_label->resize(20,330,150,32);settings_sizes->resize(178,330,250,32);
-                code_label->resize(20,380,150,30);settings_code_theme->resize(178,380,std::min(320,W-198),30);
+                view_label->resize(20,274,185,32);settings_modern->resize(210,274,250,32);
+                sizes_label->resize(20,312,185,32);settings_sizes->resize(210,312,250,32);
+                counts_label->resize(20,350,185,32);settings_counts->resize(210,350,250,32);
+                code_label->resize(20,390,185,30);settings_code_theme->resize(210,390,std::min(320,W-230),30);
                 settings_error->resize(20,H-92,W-40,30);
                 settings_cancel->resize(W-208,H-50,88,30);settings_save->resize(W-108,H-50,88,30);
             };
@@ -1062,30 +1226,36 @@ public:
         }
         settings_url->value(config.server.c_str());settings_user->value(config.username.c_str());settings_pass->value(config.password.c_str());
         settings_modern->value(config.modern_ui);settings_sizes->value(config.show_directory_sizes);
+        settings_counts->value(config.show_directory_counts);
         settings_code_theme->value(0);
         for(std::size_t i=0;i<document::themes().size();++i)if(config.code_theme==document::themes()[i].id)settings_code_theme->value(int(i));
         settings_error->copy_label("");settings->show();apply_titlebar_theme(*settings,dark_mode);
     }
     void dismiss_settings() {
         if(!settings)return;
-        config.settings_window={settings->x(),settings->y(),settings->w(),settings->h(),false};settings->hide();persist();
+        remember_window(*settings,config.settings_window);
+        settings->hide();persist();
     }
     void apply_settings() {
         try {
             Config next=config;next.server=normalize_server(settings_url->value());next.username=settings_user->value();next.password=settings_pass->value();
             next.credentials_saved=true;
             next.modern_ui=settings_modern->value();next.show_directory_sizes=settings_sizes->value();
+            next.show_directory_counts=settings_counts->value();
             const int theme_index=settings_code_theme->value();
             next.code_theme=theme_index>=0&&theme_index<int(document::themes().size())?document::themes()[std::size_t(theme_index)].id:"default";
             bool server_changed=next.server!=config.server;
             bool auth_changed=next.username!=config.username||next.password!=config.password;
             bool mode_changed=next.modern_ui!=config.modern_ui;
             bool theme_changed=next.code_theme!=config.code_theme;
-            bool view_changed=mode_changed||next.show_directory_sizes!=config.show_directory_sizes;
+            bool sizes_changed=next.show_directory_sizes!=config.show_directory_sizes;
+            bool view_changed=mode_changed||sizes_changed||next.show_directory_counts!=config.show_directory_counts;
             int saved_scroll=config.modern_ui?table->row_position():retro->scroll_position();
-            next.settings_window={settings->x(),settings->y(),settings->w(),settings->h(),false};if(server_changed)next.last_path="/";
+            remember_window(*settings,next.settings_window);
+            if(server_changed)next.last_path="/";
             std::string error;if(!save_config(config_path,next,error))throw std::runtime_error(error);
             config=std::move(next);
+            if (!config.show_directory_counts) cancel_counts();
             if(server_changed||auth_changed){username->value(config.username.c_str());password->value(config.password.c_str());}
             settings->hide();
             if(theme_changed)palette_widgets();
@@ -1093,7 +1263,8 @@ public:
             else if(auth_changed)reload();
             else {
                 if(view_changed&&directory_view){
-                    filter_table();table->row_position(saved_scroll);retro->scroll_position(saved_scroll);
+                    filter_table(sizes_changed && table->sort_column == 1);
+                    table->row_position(saved_scroll);retro->scroll_position(saved_scroll);
                     if(mode_changed&&!config.modern_ui){reload();return;}
                 }
                 idle_status="Settings saved";status_text(idle_status);window->redraw();

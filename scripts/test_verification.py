@@ -191,7 +191,7 @@ class RepositoryTests(unittest.TestCase):
     def test_required_upstream_notices_are_intact_and_packaged(self):
         source = Path(__file__).resolve().parents[1]
         expected = packages.documentation(source)
-        names = ("MD4C-LICENSE.md", "Unicode-LICENSE.txt")
+        names = ("MD4C-LICENSE.md", "Unicode-LICENSE.txt", "libdecor-LICENSE.txt")
         for name in names:
             self.assertIn("third-party-licenses/" + name, expected)
         with tempfile.TemporaryDirectory() as temporary:

@@ -70,6 +70,9 @@ void run_line(SourceProbe& view, Fl_Text_Buffer& buffer, Fl_Text_Buffer& styles,
     view.scroll(1, 0);
     Fl::check();
 
+    // FLTK applies pending scroll requests when it draws the widget. Paint
+    // before inspecting geometry even if the compositor defers window redraw.
+    const Pixels beginning = painted_pixels(view);
     const double width = view.width(text);
     check(width > view.viewport_width(), "the fixture extends beyond the viewport");
     if (expected_width > 0)
@@ -79,12 +82,13 @@ void run_line(SourceProbe& view, Fl_Text_Buffer& buffer, Fl_Text_Buffer& styles,
     const int maximum = static_cast<int>(view.horizontal_bar()->maximum());
     check(std::abs(maximum + view.viewport_width() - width) <= 2.0,
           "scrollbar maximum includes the complete source width");
-    check(painted_pixels(view).marker > 0, "beginning marker is painted");
+    check(beginning.marker > 0, "beginning marker is painted");
 
     view.scroll(1, maximum);
     Fl::check();
+    const Pixels ending = painted_pixels(view);
     check(view.scroll_col() == maximum, "the end of the line is reachable");
-    check(painted_pixels(view).marker > 0, "ending marker is painted at the scroll maximum");
+    check(ending.marker > 0, "ending marker is painted at the scroll maximum");
     const double suffix_width = view.width(end_marker);
     const int suffix_start = static_cast<int>(text.size() - end_marker.size());
     const int suffix_x = static_cast<int>(width - suffix_width + view.width("_") * 0.25);

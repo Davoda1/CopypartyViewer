@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(CopypartyViewer VERSION 2.1.0 LANGUAGES C CXX)
+project(CopypartyViewer VERSION 3.0.0 LANGUAGES C CXX)
 
 option(CPV_SUPERBUILD "Build the pinned private static dependencies first" ON)
 option(CPV_BUILD_TESTS "Build meaningful core and preview regression tests" ON)
@@ -59,7 +59,7 @@ find_library(CPV_WEBP_LIBRARY NAMES webpdecoder PATHS "${CPV_DEPS_PREFIX}/lib" N
 find_library(CPV_WEBPDEMUX_LIBRARY NAMES webpdemux PATHS "${CPV_DEPS_PREFIX}/lib" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 find_path(CPV_JSON_INCLUDE nlohmann/json.hpp PATHS "${CPV_DEPS_PREFIX}/include" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
 
-add_library(cpv_core STATIC src/core.cpp)
+add_library(cpv_core STATIC src/core.cpp src/ordering.cpp)
 target_include_directories(cpv_core PUBLIC src "${CPV_JSON_INCLUDE}")
 target_compile_definitions(cpv_core PUBLIC CURL_STATICLIB)
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")

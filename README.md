@@ -4,7 +4,7 @@
 
 A small, read-only desktop client for [Copyparty](https://github.com/9001/copyparty), written in C++17 with FLTK and libcurl. Browse directories, preview documents, code and images, and download individual files on Windows or Linux.
 
-**[Download v2.1.0](https://github.com/Davoda1/CopypartyViewer/releases/tag/v2.1.0)** · [Build from source](BUILDING.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
+**[Download v3.0.0](https://github.com/Davoda1/CopypartyViewer/releases/tag/v3.0.0)** · [Build from source](BUILDING.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
 ## Features
 
@@ -21,16 +21,16 @@ A small, read-only desktop client for [Copyparty](https://github.com/9001/copypa
 
 The default server is the official public demo at **https://a.ocv.me/pub/**. Release executables contain **no embedded username or password**. The viewer has no server upload, rename, deletion or editing commands.
 
-## New in 2.1.0
+## New in 3.0.0
 
-- Keeps full-width Markdown tables within the preview viewport with a small margin beside the vertical scrollbar, and corrects horizontal scroll reach and column rounding.
-- Omits standalone CSV `#` comments from Rendered view and displays the first non-comment record in bold.
-- Raises formatted-document input from 512 KiB to **25 MiB**, including decoding and Source preparation. Existing CSV row, column, field, cell-count and output limits still apply.
-- Handles very long Source lines without oversized native drawing requests. Existing settings, title bars and executable names are preserved.
+- **Native Wayland and X11** in one Linux executable. The viewer connects to Wayland when available and uses X11 on X11 desktops, including XLibre.
+- **Natural name ordering** for numbered files, folders and software releases. For example, `Report-9-final.txt` comes before `Report-10-final.txt` and `v1.9` comes before `v1.10.0`.
+- **Directory item counts** in Modern and Retro. Enable the switch in Settings to see how many files and folders each directory contains directly.
+- **Existing profiles** load automatically. The new switch starts Off, including when upgrading from 2.1.0.
 
 ## Screenshots
 
-Native Linux application captures. The directory views browse the official demo with an empty login; the document preview uses a controlled example file.
+The Linux screenshots use sample data. The Modern views show natural version ordering and the optional Items column in 3.0.0.
 
 ### Dark appearance
 
@@ -44,37 +44,37 @@ Native Linux application captures. The directory views browse the official demo 
 
 The native document preview with the Nord code theme, rendered Markdown and a table.
 
-![Copyparty Viewer 2.0.0 rendering Markdown and highlighted Python code](docs/images/markdown-code.png)
+![Copyparty Viewer rendering Markdown and highlighted Python code](docs/images/markdown-code.png)
 
 ## Downloads
 
 | Platform | Release asset | Start |
 | --- | --- | --- |
-| Windows x64 | [Copyparty-Viewer-2.1.0-Windows-x64.zip](https://github.com/Davoda1/CopypartyViewer/releases/download/v2.1.0/Copyparty-Viewer-2.1.0-Windows-x64.zip) | Extract and run `CopypartyViewer.exe`. |
-| Debian-family Linux amd64 | [copyparty-viewer_2.1.0_amd64.deb](https://github.com/Davoda1/CopypartyViewer/releases/download/v2.1.0/copyparty-viewer_2.1.0_amd64.deb) | Install with the package manager. |
-| Linux amd64 | [Copyparty-Viewer-2.1.0-Linux-amd64.tar.gz](https://github.com/Davoda1/CopypartyViewer/releases/download/v2.1.0/Copyparty-Viewer-2.1.0-Linux-amd64.tar.gz) | Run directly or install manually with `sudo`. |
+| Windows x64 | [Copyparty-Viewer-3.0.0-Windows-x64.zip](https://github.com/Davoda1/CopypartyViewer/releases/download/v3.0.0/Copyparty-Viewer-3.0.0-Windows-x64.zip) | Extract and run `CopypartyViewer.exe`. |
+| Debian-family Linux amd64 | [copyparty-viewer_3.0.0_amd64.deb](https://github.com/Davoda1/CopypartyViewer/releases/download/v3.0.0/copyparty-viewer_3.0.0_amd64.deb) | Install with the package manager. |
+| Linux amd64 | [Copyparty-Viewer-3.0.0-Linux-amd64.tar.gz](https://github.com/Davoda1/CopypartyViewer/releases/download/v3.0.0/Copyparty-Viewer-3.0.0-Linux-amd64.tar.gz) | Run directly or install manually with `sudo`. |
 
-The release has these three uploaded binary assets. GitHub supplies the **Source code (zip)** and **Source code (tar.gz)** downloads automatically on the [release page](https://github.com/Davoda1/CopypartyViewer/releases/tag/v2.1.0). They contain the repository at the release tag.
+The release has these three uploaded binary assets. GitHub supplies the **Source code (zip)** and **Source code (tar.gz)** downloads automatically on the [release page](https://github.com/Davoda1/CopypartyViewer/releases/tag/v3.0.0). They contain the repository at the release tag.
 
 ### Requirements
 
 | Platform | Runtime requirements |
 | --- | --- |
 | Windows | 64-bit Windows 10 or 11 and normal Windows certificate trust. The executable is unsigned. |
-| Linux | amd64, glibc 2.31 or newer, an X11-compatible display, the usual X11/Xft/fontconfig libraries and a system CA certificate bundle. XLibre or an XWayland session can provide the display. |
+| Linux | amd64, glibc 2.31 or newer, a Wayland or X11 display, and a system CA certificate bundle. The hybrid executable links the Wayland and X11 client libraries on both desktops, plus xkbcommon, Cairo, Pango and font libraries. The DEB declares these dependencies. |
 
 The application needs normal operating-system services for windows, fonts, networking and certificate validation. It does not require a compiler, Python, CMake or a separate curl installation to run.
 
 ### Verify a download
 
-GitHub computes a SHA-256 digest for each uploaded release asset. The `assets` entries in the [v2.1.0 release metadata](https://api.github.com/repos/Davoda1/CopypartyViewer/releases/tags/v2.1.0) contain each asset's filename and `digest` in `sha256:...` form. Compare the matching digest with a locally calculated hash:
+GitHub computes a SHA-256 digest for each uploaded release asset. The `assets` entries in the [v3.0.0 release metadata](https://api.github.com/repos/Davoda1/CopypartyViewer/releases/tags/v3.0.0) contain each asset's filename and `digest` in `sha256:...` form. Compare the matching digest with a locally calculated hash:
 
 ```powershell
-Get-FileHash .\Copyparty-Viewer-2.1.0-Windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Copyparty-Viewer-3.0.0-Windows-x64.zip -Algorithm SHA256
 ```
 
 ```sh
-sha256sum Copyparty-Viewer-2.1.0-Linux-amd64.tar.gz
+sha256sum Copyparty-Viewer-3.0.0-Linux-amd64.tar.gz
 ```
 
 The digest refers to the uploaded binary asset with that exact filename. GitHub's automatically generated source downloads are separate from the three binary assets.
@@ -90,7 +90,7 @@ Extract the ZIP and run **CopypartyViewer.exe**. No installer is needed. Configu
 From the directory containing the package:
 
 ```sh
-sudo apt install ./copyparty-viewer_2.1.0_amd64.deb
+sudo apt install ./copyparty-viewer_3.0.0_amd64.deb
 copyparty-viewer
 ```
 
@@ -107,9 +107,9 @@ Your per-user configuration is retained.
 The TAR.GZ contains the executable at its root. Extract it into a dedicated directory:
 
 ```sh
-mkdir -p Copyparty-Viewer-2.1.0
-tar -xzf Copyparty-Viewer-2.1.0-Linux-amd64.tar.gz -C Copyparty-Viewer-2.1.0
-cd Copyparty-Viewer-2.1.0
+mkdir -p Copyparty-Viewer-3.0.0
+tar -xzf Copyparty-Viewer-3.0.0-Linux-amd64.tar.gz -C Copyparty-Viewer-3.0.0
+cd Copyparty-Viewer-3.0.0
 ./copyparty-viewer
 ```
 
@@ -132,7 +132,7 @@ On the first launch, the window appears and the configured root is fetched autom
 
 - **Path** accepts a path from the configured root, a path relative to the current directory, or a full URL inside the configured base directory. Use Settings to change servers.
 - **User** and **Password** in the main window apply to the current session. Press Enter or Fetch to use them. Password entry is masked. Editing these fields does not replace the account saved in Settings.
-- Click a **folder name** to enter it or a **file name** to preview it. Arrow keys select rows; Enter opens the selection. Modern column headings change sorting, with folders kept above files.
+- Click a **folder name** to enter it or a **file name** to preview it. Arrow keys select rows; Enter opens the selection. Click **Name**, **Size** or **Modified** in Modern to sort. Click again to reverse the order. Folders stay above files.
 - **Back**, **Forward**, **Up** and **Refresh** navigate the current server. Returning to a directory restores its filter and scroll position.
 - **Filter files** filters the current directory; it does not search the entire server.
 - **Save As** downloads the selected file. A failed or cancelled download leaves an existing destination intact; replacement occurs only after a successful transfer.
@@ -148,7 +148,13 @@ Retro uses the server's genuine colored terminal listing when available, includi
 
 Retro timestamps use `YYYY-MM-DD HH:MM:SS` on the UTC time basis. Dotted focus outlines are omitted, while keyboard navigation, shortcuts, selection highlights and text cursors remain available.
 
-**Directory sizes** is On by default and shows folder totals when the server supplies them. The viewer does not recursively crawl directories to calculate missing totals. With the switch Off, Modern shows a dash for folders and Retro leaves the folder size field blank. File sizes remain visible and color-coded. Both switches remain drafts until Settings is saved.
+**Directory sizes** is On by default and shows folder totals when the server supplies them. The viewer does not recursively crawl directories to calculate missing totals. With the switch Off, Modern shows a dash for folders and Retro leaves the folder size field blank. File sizes remain visible and color-coded. Click **Save** to apply changes to the listing switches.
+
+**Directory item counts** is Off by default and works independently of directory sizes and the view. When enabled, the **Items** field shows the number of immediate entries visible to your account. Two files and two subfolders count as four, regardless of what the subfolders contain. A file row displays a muted dash. The field displays `…` while a count loads, `0` for an empty directory and `?` when a listing is unavailable.
+
+The viewer requests one listing per visible or nearby subfolder in the background, with at most two count requests active. Results belong to the current listing. **Refresh** fetches fresh counts. Filtering the parent list only changes which rows you see. **Items** is a display-only field.
+
+**Name** order compares numbers from left to right within matching filename patterns. It keeps unrelated names in their alphabetical positions. Dotted versions compare component by component. A leading `v` also supports versions of different lengths. Known prerelease labels such as `-alpha`, `-beta` and `-rc.2` precede the matching final release. Equal numeric values use the original spelling to break ties. Both views use the same list.
 
 Size sorting keeps unknown values after known values in both directions. When directory sizes are hidden, folders sort by name instead of their hidden size. Equal sort values use consistent name/path comparisons.
 
@@ -230,7 +236,7 @@ All persistent settings use one JSON file:
 | Linux | `~/.config/copyparty-viewer/settings.json` |
 | Linux with an absolute `XDG_CONFIG_HOME` | `$XDG_CONFIG_HOME/copyparty-viewer/settings.json` |
 
-The file records the server, last path, saved credentials, view, directory-size and code-theme preferences, main-window normal position/size and maximized state, and Settings-window geometry. Geometry is clamped to available screens. Light/dark appearance follows supported desktop settings automatically. Windows requests matching native title-bar colors where supported and preserves high-contrast colors; Linux decorations remain under the window manager's control.
+The file records the server, last path, saved credentials, view, directory-size, item-count and code-theme preferences, main-window normal position/size and maximized state, and Settings-window geometry. On Wayland, the compositor chooses window positions. The viewer retains the previous X11 positions and restores window dimensions and the main window’s maximized state where supported. Light/dark appearance follows supported desktop settings automatically. Windows requests matching native title-bar colors where supported and preserves high-contrast colors; Linux uses the decorations supported by the active desktop.
 
 **Saved credentials use portable reversible obfuscation.** No master password is required, but this is not strong encryption: someone who can read the JSON and application code can recover the saved login. Keep the file private. Writes use atomic replacement, and Linux files are restricted to their owner. To reset the app, close it and rename or remove the JSON file.
 

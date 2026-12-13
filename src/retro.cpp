@@ -186,13 +186,15 @@ void RetroListing::set_header_ansi(const std::string& header) {
     }
     metrics(); redraw();
 }
-void RetroListing::set_listing(const Listing& listing,const std::vector<Entry>& visible_entries,bool show_sizes) {
+void RetroListing::set_listing(const Listing& listing,const std::vector<Entry>& visible_entries,
+                               bool show_sizes,bool show_counts) {
     Fl::remove_timeout(open_timeout,this); pending_open_.reset();
     const bool same_path = model_path_ == listing.path;
     const std::string selection = selected_entry() ? selected_entry()->path : std::string{};
     entries_ = visible_entries;
     model_path_ = listing.path;
     show_sizes_ = show_sizes;
+    show_counts_ = show_counts;
     row_cache_.clear(); selected_ = hovered_ = pressed_ = -1;
     longest_name_columns_ = 0;
     for (std::size_t i = 0; i < entries_.size(); ++i) {
@@ -207,6 +209,20 @@ void RetroListing::set_listing(const Listing& listing,const std::vector<Entry>& 
     }
     if (!same_path) {vertical_->value(0); horizontal_->value(0);}
     set_header_ansi(listing.header_ansi);
+}
+
+std::string item_count_text(const Entry& entry) {
+    if (!entry.directory) return "—";
+    if (entry.item_count) return std::to_string(*entry.item_count);
+    return entry.count_unavailable ? "?" : "…";
+}
+
+void RetroListing::update_count(std::size_t row, const Entry& entry) {
+    if (row >= entries_.size() || entries_[row].path != entry.path) return;
+    entries_[row].item_count = entry.item_count;
+    entries_[row].count_unavailable = entry.count_unavailable;
+    row_cache_.erase(row);
+    if (visible()) redraw();
 }
 
 RetroListing::Line& RetroListing::row_line(std::size_t row) {
@@ -226,6 +242,18 @@ RetroListing::Line& RetroListing::row_line(std::size_t row) {
     if (!name.empty()) name.erase(0,1);
     if (!name.empty() && line.text.size() >= name.size() && line.text.compare(line.text.size()-name.size(),name.size(),name) == 0) {
         line.name_begin = line.text.size()-name.size();
+        if (show_counts_) {
+            // Reserve six cells for all counts up to the 100,000-entry listing limit.
+            // Insert a plain field into the parsed row to keep server colors intact.
+            const auto value = item_count_text(entry);
+            const auto width = columns(value);
+            const auto field = std::string(width < 6 ? 6 - width : 0, ' ') + value + " ";
+            line.text.insert(line.name_begin, field);
+            line.styles.insert(line.name_begin, field.size(), entry.item_count ? 'A' : 'J');
+            line.reversed.insert(line.reversed.begin() + static_cast<std::ptrdiff_t>(line.name_begin),
+                                 field.size(), 0);
+            line.name_begin += field.size();
+        }
         line.name_end = line.text.size();
     }
     return row_cache_.emplace(row,std::move(line)).first->second;
@@ -280,6 +308,10 @@ int RetroListing::scroll_position() const {
     if (entries_.empty()) return 0;
     const int top=vertical_->value()-pad_y-static_cast<int>(header_.size())*line_height_;
     return std::clamp(top/line_height_,0,static_cast<int>(entries_.size())-1);
+}
+int RetroListing::last_visible_row() const {
+    const int bottom = vertical_->value() + viewport_h_ - pad_y - 1;
+    return bottom / line_height_ - static_cast<int>(header_.size());
 }
 void RetroListing::scroll_position(int row) {
     row=std::clamp(row,0,std::max(0,static_cast<int>(entries_.size())-1));

@@ -19,5 +19,6 @@ foreach(symbol IN LISTS glibc_symbols)
     set(glibc_min "${required}")
   endif()
 endforeach()
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "libc6 (>= ${glibc_min}), libx11-6, libxext6, libxft2, libxrender1, libxfixes3, libxcursor1, libxinerama1, libfontconfig1, ca-certificates")
+string(REPLACE "libc6 (>= 2.31)" "libc6 (>= ${glibc_min})"
+  CPACK_DEBIAN_PACKAGE_DEPENDS "${CPACK_DEBIAN_PACKAGE_DEPENDS}")
 message(STATUS "Debian package libc requirement: >= ${glibc_min}")

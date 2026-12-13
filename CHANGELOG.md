@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.0
+
+- Adds native Wayland alongside X11 in the Linux packages. Keeps X11 window positions when switching sessions and identifies Wayland windows with the installed desktop entry.
+- Orders matching names by numeric fields, including dotted versions and prereleases. Filtering preserves the relative order of the remaining entries.
+- Adds the independent **Directory item counts** switch in Settings. Modern and Retro count direct files and folders in the background. File rows show a muted dash.
+- Preserves selection by path across Modern sorting and keeps keyboard focus on the selected row. Pending navigation uses the selected entry’s identity.
+- Loads previous settings, including saved accounts, geometry, last location, view and code theme. Item counts start Off.
+- Reuses measurements for identical adjacent batches of long Source text under the same font.
+
 ## 2.1.0
 
 - Corrects native table sizing, column rounding and horizontal scroll reach while retaining full-width Markdown tables and a small margin beside the vertical scrollbar.

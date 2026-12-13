@@ -12,6 +12,9 @@
 class Fl_Scrollbar;
 
 namespace cpv {
+// Both directory views use the same markers, including a distinct unreadable state.
+std::string item_count_text(const Entry&);
+
 // A terminal-style directory panel. Its rows keep structured Entry identities;
 // displayed text is never parsed as a URL or used as a navigation target.
 class RetroListing final : public Fl_Group {
@@ -23,7 +26,9 @@ public:
     std::function<void(const Entry&)> open;
 
     void set_listing(const Listing&, const std::vector<Entry>& visible_entries,
-                     bool show_directory_sizes = true);
+                     bool show_directory_sizes = true, bool show_directory_counts = false);
+    void update_count(std::size_t row, const Entry& entry);
+    int last_visible_row() const;
     void set_header_ansi(const std::string& header);
     void clear();
     void palette(bool dark);
@@ -50,7 +55,7 @@ private:
     Fl_Color background_ = FL_WHITE;
     std::string model_path_;
     std::optional<Entry> pending_open_;
-    bool show_sizes_ = true;
+    bool show_sizes_ = true, show_counts_ = false;
     int selected_ = -1, hovered_ = -1, pressed_ = -1;
     int line_height_ = text_size + 8, baseline_ = text_size + 2;
     int viewport_w_ = 0, viewport_h_ = 0;

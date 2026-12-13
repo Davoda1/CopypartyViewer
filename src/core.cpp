@@ -1,4 +1,4 @@
-// Copyparty Viewer 2.1.0 — Copyright (C) 2026 davoda1
+// Copyparty Viewer 3.0.0 — Copyright (C) 2026 davoda1
 // SPDX-License-Identifier: MIT
 #include "core.hpp"
 #include <curl/curl.h>
@@ -564,6 +564,8 @@ Config load_config(const std::filesystem::path& path,std::string& warning) {
         if(j.contains("schema_version")&&j["schema_version"]!=1)add_warning(warning,"Unknown settings schema; recognized fields were restored.");
         if(j.contains("modern_ui")&&j["modern_ui"].is_boolean())c.modern_ui=j["modern_ui"].get<bool>();
         if(j.contains("show_directory_sizes")&&j["show_directory_sizes"].is_boolean())c.show_directory_sizes=j["show_directory_sizes"].get<bool>();
+        if(j.contains("show_directory_counts") && j["show_directory_counts"].is_boolean())
+            c.show_directory_counts = j["show_directory_counts"].get<bool>();
         if(j.contains("appearance")&&j["appearance"].is_object()) {
             const auto theme=text_field(j["appearance"],"code_theme","default",32);
             if(valid_code_theme(theme))c.code_theme=theme;
@@ -599,6 +601,7 @@ bool save_config(const std::filesystem::path& path,const Config& c,std::string& 
 #endif
         json j={{"schema_version",1},{"server_url",normalize_server(c.server)},{"last_path",canonical_path(c.last_path)},
             {"modern_ui",c.modern_ui},{"show_directory_sizes",c.show_directory_sizes},
+            {"show_directory_counts",c.show_directory_counts},
             {"appearance",{{"code_theme",valid_code_theme(c.code_theme)?c.code_theme:"default"}}},
             {"credentials",{{"format","cpv-obfuscated-v1"},{"saved",c.credentials_saved},
                 {"username",c.credentials_saved?obfuscate(c.username):""},{"password",c.credentials_saved?obfuscate(c.password):""}}},
@@ -850,6 +853,14 @@ std::size_t apply_terminal_listing(Listing& listing,const std::string& terminal)
 Response fetch(const Config& config,const std::string& path,FetchKind kind,TransferControl& control,std::size_t maximum) {
     if(kind==FetchKind::Listing||kind==FetchKind::Terminal)maximum=std::min(maximum,listing_limit);
     return perform(config,path,kind,control,maximum,nullptr);
+}
+std::size_t fetch_item_count(const Config& snapshot, const std::string& path, TransferControl& control) {
+    auto response = fetch(snapshot, path, FetchKind::Listing, control);
+    if (control.cancel.load()) throw std::runtime_error("Cancelled.");
+    // The optional .files tag is an indexed tree total. Only this listing
+    // tells us which direct files and folders are visible to the user.
+    const std::string text(response.bytes.begin(), response.bytes.end());
+    return parse_listing(text, path).entries.size();
 }
 void download(const Config& config,const std::string& path,const std::filesystem::path& target,TransferControl& control) {
     if(control.cancel.load())throw std::runtime_error("Cancelled.");

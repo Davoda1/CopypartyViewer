@@ -68,6 +68,10 @@ function(cpv_dep name)
       -P "${CMAKE_SOURCE_DIR}/cmake/PatchFltkHelpView.cmake"
       COMMAND "${CMAKE_COMMAND}" "-DCPV_FLTK_SOURCE_DIR=<SOURCE_DIR>"
       -P "${CMAKE_SOURCE_DIR}/cmake/PatchFltkTextDisplay.cmake")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      list(APPEND patch_command COMMAND "${CMAKE_COMMAND}" "-DCPV_FLTK_SOURCE_DIR=<SOURCE_DIR>"
+        -P "${CMAKE_SOURCE_DIR}/cmake/PatchFltkWayland.cmake")
+    endif()
   endif()
   ExternalProject_Add(dep-${name}
     URL "${archive}" URL_HASH "SHA256=${CPV_${name}_SHA256}"
@@ -151,9 +155,15 @@ foreach(protocol DICT FILE FTP GOPHER IMAP IPFS MQTT POP3 RTSP SMTP TELNET TFTP 
 endforeach()
 cpv_dep(curl DEPENDS dep-zlib ${tls_dep} ARGS ${codec_args} ${curl_args} ${tls_args})
 
-cpv_dep(fltk DEPENDS dep-png dep-jpeg dep-zlib ARGS ${codec_args}
+set(fltk_platform_args "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # Use the pinned Cairo decoration plugin, including on older distributions.
+  list(APPEND fltk_platform_args -DFLTK_BACKEND_WAYLAND=ON -DFLTK_BACKEND_X11=ON
+    -DFLTK_USE_SYSTEM_LIBDECOR=OFF -DFLTK_USE_LIBDECOR_GTK=OFF -DFLTK_USE_DBUS=OFF)
+endif()
+cpv_dep(fltk DEPENDS dep-png dep-jpeg dep-zlib ARGS ${codec_args} ${fltk_platform_args}
   -DFLTK_USE_SYSTEM_LIBPNG=ON -DFLTK_USE_SYSTEM_LIBJPEG=ON -DFLTK_USE_SYSTEM_ZLIB=ON
-  -DFLTK_BUILD_SHARED_LIBS=OFF -DFLTK_BUILD_FLUID=OFF -DFLTK_BUILD_FLTK_OPTIONS=OFF -DFLTK_BUILD_FORMS=OFF -DFLTK_BUILD_EXAMPLES=OFF -DFLTK_BUILD_TEST=OFF -DFLTK_BUILD_GL=OFF -DFLTK_BACKEND_WAYLAND=OFF -DFLTK_BACKEND_X11=ON -DFLTK_OPTION_SVG=ON -DFLTK_OPTION_PRINT_SUPPORT=OFF -DFLTK_USE_LIBDECOR_GTK=OFF)
+  -DFLTK_BUILD_SHARED_LIBS=OFF -DFLTK_BUILD_FLUID=OFF -DFLTK_BUILD_FLTK_OPTIONS=OFF -DFLTK_BUILD_FORMS=OFF -DFLTK_BUILD_EXAMPLES=OFF -DFLTK_BUILD_TEST=OFF -DFLTK_BUILD_GL=OFF -DFLTK_OPTION_SVG=ON -DFLTK_OPTION_PRINT_SUPPORT=OFF)
 
 ExternalProject_Add(cpv-app
   DOWNLOAD_COMMAND "" SOURCE_DIR "${CMAKE_SOURCE_DIR}" BINARY_DIR "${CMAKE_BINARY_DIR}/app"

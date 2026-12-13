@@ -1,5 +1,6 @@
 // Copyright (C) 2026 davoda1 — SPDX-License-Identifier: MIT
 #include "core.hpp"
+#include "ordering_tests.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <chrono>
@@ -143,6 +144,7 @@ void document_links() {
 }
 void configuration(const std::filesystem::path& dir) {
     Config c = default_config();
+    require(!c.show_directory_counts, "new profiles start with counts off");
     require(c.modern_ui && c.show_directory_sizes, "default view is Modern with folder sizes");
     require(c.code_theme == "default", "code highlighting starts with the Default theme");
     require(!c.credentials_saved, "compiled credentials start as unsaved");
@@ -174,6 +176,24 @@ void configuration(const std::filesystem::path& dir) {
     auto portable = load_config(copy, error);
     require(portable.password == c.password && portable.username == c.username, "copied JSON remains portable");
     auto legacy = nlohmann::json::parse(text);
+    legacy.erase("show_directory_counts");
+    write(copy, legacy.dump());
+    auto upgraded = load_config(copy, error);
+    require(error.empty() && !upgraded.show_directory_counts, "2.1.0 profile starts with item counts off");
+    upgraded.show_directory_counts = true;
+    require(save_config(copy, upgraded, error), "upgraded profile saves");
+    upgraded = load_config(copy, error);
+    require(error.empty() && upgraded.show_directory_counts && !upgraded.modern_ui &&
+            !upgraded.show_directory_sizes && upgraded.code_theme == c.code_theme,
+            "count preference is independent of directory sizes, theme and view");
+    require(upgraded.credentials_saved && upgraded.username == c.username && upgraded.password == c.password &&
+            upgraded.server == c.server && upgraded.last_path == c.last_path,
+            "saved account, server and location survive upgrade");
+    require(upgraded.main_window.x == c.main_window.x && upgraded.main_window.maximized &&
+            upgraded.settings_window.y == c.settings_window.y, "window state survives upgrade");
+    legacy["show_directory_counts"] = "true";
+    write(copy, legacy.dump());
+    require(!load_config(copy, error).show_directory_counts, "malformed count settings stay off");
     legacy.erase("modern_ui"); legacy.erase("show_directory_sizes"); legacy.erase("appearance"); legacy["credentials"].erase("saved");
     write(copy, legacy.dump());
     portable = load_config(copy, error);
@@ -345,6 +365,11 @@ void terminal_listings() {
 void http_fixture(const std::string& origin, const std::filesystem::path& dir) {
     Config c = default_config(); c.server = normalize_server(origin); c.username = "fixture-user"; c.password = "fixture-password";
     TransferControl control;
+    require(fetch_item_count(c, "/root/", control) == 4, "two files and two folders make four items");
+    require(fetch_item_count(c, "/root/Dir1/", control) == 3, "three direct files");
+    require(fetch_item_count(c, "/root/Dir2/", control) == 0, "readable empty folder");
+    rejects([&]{ fetch_item_count(c, "/forbidden", control); }, "unavailable counts are distinct from zero");
+    rejects([&]{ fetch_item_count(c, "/file.txt", control); }, "invalid response cannot be counted");
     auto r = fetch(c, "/", FetchKind::Listing, control);
     require(r.status == 200 && parse_listing(std::string(r.bytes.begin(),r.bytes.end()), "/").entries.size() == 2, "HTTP JSON listing");
     auto directory = parse_listing(std::string(r.bytes.begin(),r.bytes.end()), "/");
@@ -405,7 +430,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error("Unknown or incomplete core-test argument: " + arg);
         }
         TempDirectory temp;
-        paths(); document_links(); configuration(temp.path); listings(); sorting(); terminal_listings();
+        paths(); document_links(); configuration(temp.path); listings(); sorting(); ordering_tests(require); terminal_listings();
         if (check_public_defaults) public_defaults(temp.path);
         if (!fixture.empty()) http_fixture(fixture, temp.path);
         std::cout << "PASS: " << checks << " core checks\n";

@@ -3,16 +3,18 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace cpv {
-inline constexpr const char* version = "2.1.0";
+inline constexpr const char* version = "3.0.0";
 struct Geometry { int x = -1, y = -1, w = 1100, h = 700; bool maximized = false; };
 struct Config {
     std::string server, username, password, last_path = "/";
     bool modern_ui = true;
     bool show_directory_sizes = true;
+    bool show_directory_counts = false;
     std::string code_theme = "default";
     // Only explicit Settings Save promotes credentials to persistent values.
     bool credentials_saved = false;
@@ -66,6 +68,8 @@ struct Entry {
     // Optional sanitized ?ls=v row with a display-formatted timestamp,
     // mapped only to a verified JSON entry name.
     std::string terminal_line_ansi;
+    std::optional<std::size_t> item_count;
+    bool count_unavailable = false;
 };
 // Column 0: name, 1: size, 2: modified. Directories always precede files;
 // unknown sizes always follow known sizes within their directory/file group.
@@ -96,6 +100,9 @@ inline bool entry_less(const Entry& a, const Entry& b, int column,
     }
     return descending ? cmp > 0 : cmp < 0;
 }
+// Apply to the complete directory before filtering so a filter only hides rows.
+void sort_entries(std::vector<Entry>& entries, int column, bool descending,
+                  bool show_directory_sizes = true);
 struct Listing {
     std::vector<Entry> entries;
     std::string path, account, server_info, header_ansi;
@@ -121,6 +128,8 @@ enum class FetchKind { Listing, File, Auto, Terminal };
 // One worker owns its curl handle. Requests never change the server.
 Response fetch(const Config& snapshot, const std::string& path, FetchKind,
                TransferControl&, std::size_t max_bytes = 64u * 1024u * 1024u);
+// Fetch one level using the same account and validation as normal navigation.
+std::size_t fetch_item_count(const Config&, const std::string& path, TransferControl&);
 // Saves through a sibling temporary file; cancellation/failure leaves target intact.
 void download(const Config& snapshot, const std::string& path,
               const std::filesystem::path& target, TransferControl&);

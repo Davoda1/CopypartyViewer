@@ -13,7 +13,7 @@ import tarfile
 import zipfile
 
 
-VERSION = "2.1.0"
+VERSION = "3.0.0"
 NAMES = {
     "windows": f"Copyparty-Viewer-{VERSION}-Windows-x64.zip",
     "deb": f"copyparty-viewer_{VERSION}_amd64.deb",
@@ -22,6 +22,7 @@ NAMES = {
 ROOT_DOCS = ("README.md", "BUILDING.md", "CHANGELOG.md", "CONTRIBUTING.md",
              "SECURITY.md", "LICENSE", "THIRD_PARTY_NOTICES.md")
 REQUIRED_NOTICE_HASHES = {
+    "libdecor-LICENSE.txt": "05ef20113ad84cf765ef5373c000015f3d8814b7570626d3135595ba866f5745",
     "MD4C-LICENSE.md": "d30937367d5413e7eaa218b1640b8946ff76fd34d97152f6979fd96169d5d0fc",
     "Unicode-LICENSE.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
 }
@@ -232,6 +233,9 @@ def elf_imports(data):
     allowed = {"libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1",
                "libX11.so.6", "libXext.so.6", "libXft.so.2", "libXrender.so.1",
                "libXfixes.so.3", "libXcursor.so.1", "libXinerama.so.1", "libfontconfig.so.1",
+               "libwayland-client.so.0", "libwayland-cursor.so.0", "libxkbcommon.so.0",
+               "libcairo.so.2", "libpango-1.0.so.0", "libpangocairo-1.0.so.0",
+               "libpangoxft-1.0.so.0", "libgobject-2.0.so.0", "libglib-2.0.so.0",
                "libfreetype.so.6", "ld-linux-x86-64.so.2"}
     require(imports and set(imports) <= allowed, "Linux executable imports a non-platform library")
     binary_privacy(data)
@@ -299,8 +303,11 @@ def verify_packages(root, directory, platforms=("windows", "deb", "linux")):
                         fields[key] = value
                 require(fields.get("Package") == "copyparty-viewer" and fields.get("Version") == VERSION and
                         fields.get("Architecture") == "amd64", "Debian package identity differs")
-                require("ca-certificates" in fields.get("Depends", "") and
-                        re.search(r"libc6 \(>= [0-9.]+\)", fields.get("Depends", "")),
+                dependencies = fields.get("Depends", "")
+                required = {"ca-certificates", "libx11-6", "libwayland-client0", "libwayland-cursor0",
+                            "libxkbcommon0", "libcairo2", "libpango-1.0-0", "libpangocairo-1.0-0"}
+                require(required <= {item.strip().split(" ")[0] for item in dependencies.split(",")} and
+                        re.search(r"libc6 \(>= [0-9.]+\)", dependencies),
                         "Debian runtime dependencies are incomplete")
                 expected = {"usr/share/doc/copyparty-viewer/" + n: b for n, b in docs.items()}
                 expected.update({"usr/" + n: b for n, b in resources.items()})
@@ -315,7 +322,9 @@ def verify_packages(root, directory, platforms=("windows", "deb", "linux")):
             for name, (_, mode) in files.items():
                 require(mode == (0o755 if name == executable else 0o644),
                         "Unexpected runtime permissions: " + name)
-            elf_imports(files[executable][0])
+            imports = elf_imports(files[executable][0])
+            require({"libX11.so.6", "libwayland-client.so.0"} <= set(imports),
+                    "Linux executable requires both X11 and Wayland support")
         result[NAMES[kind]] = {"sha256": digest(blob), "size": len(blob)}
     if linux_binary is not None and deb_binary is not None:
         require(linux_binary == deb_binary, "Linux TAR and Debian executable bytes differ")

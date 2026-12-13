@@ -1,23 +1,23 @@
 # Building Copyparty Viewer
 
-Version **2.1.0**. Copyright (C) 2026 davoda1. The application is C++17. GNU Make is the entry point on both operating systems; CMake performs the project-local dependency builds and packaging. None of these tools is required to run the packaged application.
+Version **3.0.0**. Copyright (C) 2026 davoda1. The application is C++17. GNU Make is the entry point on both operating systems; CMake performs the project-local dependency builds and packaging. None of these tools is required to run the packaged application.
 
 ## Requirements
 
 | Tool | Supported build use | Release build |
 | --- | --- | --- |
 | GNU Make | `make` on Linux, `mingw32-make` on Windows | 4.4.1 |
-| CMake and CPack | CMake 3.24 or newer | 4.4.5 |
+| CMake and CPack | CMake 3.24 or newer | 3.31.6 |
 | tar | GNU tar or bsdtar for source and Linux TAR.GZ packaging; Windows includes native bsdtar | Host platform tool |
 | GNU C/C++ compiler | C++17-capable `gcc` and `g++` in PATH | Linux GCC 10.2.1; Windows MinGW GCC 14-posix |
-| NASM | Required for libjpeg-turbo x86-64 SIMD | 3.02 |
-| Perl | Linux only, to configure/build OpenSSL | 5.44.0 |
-| Linux development files | X11, Xft, Xrender, Xcursor, Xfixes, Xinerama, fontconfig and their development dependencies | Debian 11 compatibility sysroot |
+| NASM | Required for libjpeg-turbo x86-64 SIMD | 2.16.03 |
+| Perl | Linux only, to configure/build OpenSSL | 5.40.1 |
+| Linux development files | Wayland, X11, xkbcommon, Pango, Cairo and font development packages | Debian 11 compatibility sysroot |
 
 On Debian or Ubuntu, install the normal build prerequisites using the distribution package manager:
 
 ```sh
-sudo apt install g++ make cmake tar nasm perl pkg-config libx11-dev libxft-dev libxext-dev libxrender-dev libxcursor-dev libxfixes-dev libxinerama-dev libfontconfig-dev
+sudo apt install g++ make cmake tar nasm perl pkg-config libx11-dev libxft-dev libxext-dev libxrender-dev libxcursor-dev libxfixes-dev libxinerama-dev libfontconfig-dev libpango1.0-dev libcairo2-dev libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev
 ```
 
 On Windows, use a 64-bit MinGW toolchain containing matching `gcc.exe`, `g++.exe`, `windres.exe` and `mingw32-make.exe`, plus CMake and NASM in PATH. An existing WinLibs installation can be used directly. CMake and NASM can be unpacked into `build/tools` and added to PATH for the current terminal; neither requires a global installation. Use ordinary Command Prompt or PowerShell. An MSYS/Bash runtime is not required by the Makefile.
@@ -28,10 +28,10 @@ The repository and GitHub-generated source archives include the exact dependency
 
 ## Native build
 
-Clone the repository or download the release's automatically generated source archive. To check out version 2.1.0 specifically:
+Clone the repository or download the release's automatically generated source archive. To check out version 3.0.0 specifically:
 
 ```sh
-git clone --branch v2.1.0 --depth 1 https://github.com/Davoda1/CopypartyViewer.git
+git clone --branch v3.0.0 --depth 1 https://github.com/Davoda1/CopypartyViewer.git
 cd CopypartyViewer
 ```
 
@@ -54,8 +54,8 @@ mingw32-make package
 
 Default outputs are `build/native/app/copyparty-viewer` on Linux or `build/native/app/CopypartyViewer.exe` on Windows. Packaging writes to `dist/`:
 
-- Windows: `Copyparty-Viewer-2.1.0-Windows-x64.zip`.
-- Linux: `Copyparty-Viewer-2.1.0-Linux-amd64.tar.gz` and `copyparty-viewer_2.1.0_amd64.deb`.
+- Windows: `Copyparty-Viewer-3.0.0-Windows-x64.zip`.
+- Linux: `Copyparty-Viewer-3.0.0-Linux-amd64.tar.gz` and `copyparty-viewer_3.0.0_amd64.deb`.
 
 Each operating system builds and packages its native binary from the same source tree. Creating all three binary packages from one Linux workstation is also possible with the optional MinGW cross toolchain below. These are the only three assets uploaded to a GitHub release. GitHub generates its own source ZIP/TAR.GZ links from the release tag and computes the uploaded assets' SHA-256 digests.
 
@@ -135,9 +135,9 @@ Do not commit customized defaults or saved settings. The private file and genera
 
 `vendor/dependencies.json`, `vendor/sources/SHA256SUMS` and `cmake/Sources.cmake` record exact archive URLs and SHA-256 hashes. NanoSVG header hashes identify its bundled revision. The dependency build verifies archive hashes before extracting them. `make fetch-deps` retrieves only missing pinned archives and refuses to silently replace a file with an unexpected hash.
 
-FLTK is configured to use the pinned PNG, JPEG and zlib archives instead of its older bundled codec copies. Only the X11 backend is enabled on Linux; Wayland, OpenGL, FLUID, forms, examples and print support are disabled. Font rendering uses Xft/fontconfig. The Windows build uses native FLTK windows.
+FLTK is configured to use the pinned PNG, JPEG and zlib archives instead of its older bundled codec copies. On Linux the build requires both FLTK display backends. It uses bundled libdecor with Cairo decorations, Cairo and Pango graphics, and the system X11 and Wayland client libraries. The application checks both backend macros at compile time. Use a fresh build directory when upgrading from an X11-only build. The Windows build uses native FLTK windows.
 
-The build applies two guarded, repeatable patches to the extracted FLTK sources. `cmake/PatchFltkHelpView.cmake` corrects table viewport sizing, column rounding and scrollbar reach. `cmake/PatchFltkTextDisplay.cmake` bounds native drawing and measurement of very long Source lines while retaining the text buffer. These helpers reject unexpected source layouts. The pinned FLTK archive and its checksum remain unchanged.
+The build applies guarded, repeatable patches to the extracted FLTK sources. `cmake/PatchFltkHelpView.cmake` corrects table viewport sizing, column rounding and scrollbar reach. `cmake/PatchFltkTextDisplay.cmake` bounds native drawing and measurement of very long Source lines while retaining the text buffer. Identical adjacent text batches reuse their measured width during a single pass. On Linux, `cmake/PatchFltkWayland.cmake` guards cursor updates before a compositor supplies a pointer. These helpers reject unexpected source layouts. The pinned FLTK archive and its checksum remain unchanged.
 
 curl supports HTTP and HTTPS only, with basic authentication and the threaded resolver. The curl command-line tool, SSH, LDAP, HTTP/2/3 and optional compression libraries are not built. gzip/deflate use the already included zlib. Linux OpenSSL has no shared libraries, loadable providers, applications, tests or documentation in the runtime package. Its standard provider is built into the executable. System CA certificates remain required on Linux. Windows certificate verification uses Schannel and the Windows certificate store.
 
@@ -161,7 +161,7 @@ Application libraries, codecs, libcurl and the GNU C++ runtime are statically li
 
 The public build omits machine-local source and build paths from diagnostic metadata. GNU compiler prefix mappings apply to the application and dependency builds. On Linux, `cmake/OpenSSLBuildInfo.cmake` invokes OpenSSL's own metadata generator with a neutral compiler/version description, and the build uses generic `/usr/lib/ossl-modules` and `/usr/lib/engines-4` metadata paths. The static build does not load those optional modules or engines. These settings are part of the supplied build files; the pinned upstream source archives and their checksums remain unchanged. Audit rebuilt binaries after changing toolchains or adding compiler flags, since third-party diagnostic strings can otherwise retain local paths.
 
-The native title-bar helper is in `src/platform.cpp`. The UI calls `apply_titlebar_theme(Fl_Window&, bool)` after showing each main/Settings window and when the application palette changes. On Windows it obtains the native handle using FLTK 1.4's `fl_win32_xid` and calls the documented `DwmSetWindowAttribute` API. It requests immersive dark mode and, where supported, native caption/text colors. Unsupported attributes retain the system frame; high-contrast mode resets color overrides. The helper uses the normal Windows `dwmapi` and `user32` libraries. It does not use undocumented ordinals, additional frameworks, custom title-bar drawing or bundled DLLs. The Linux implementation leaves decorations to the window manager.
+The native title-bar helper is in `src/platform.cpp`. The UI calls `apply_titlebar_theme(Fl_Window&, bool)` after showing each main/Settings window and when the application palette changes. On Windows it obtains the native handle using FLTK 1.4's `fl_win32_xid` and calls the documented `DwmSetWindowAttribute` API. It requests immersive dark mode and, where supported, native caption/text colors. Unsupported attributes retain the system frame; high-contrast mode resets color overrides. The helper uses the normal Windows `dwmapi` and `user32` libraries. It does not use undocumented ordinals, additional frameworks, custom title-bar drawing or bundled DLLs. The Linux implementation uses FLTK and the active desktop for decorations.
 
 Primary API references: [Microsoft Win32 theme guidance](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes), [DWM window attributes and compatibility](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute), [DwmSetWindowAttribute](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmsetwindowattribute) and [Windows high-contrast handling](https://learn.microsoft.com/en-us/windows/win32/winauto/high-contrast-parameter). FLTK's exact native-handle declaration is in the bundled `FL/win32.H`, included through `FL/platform.H`.
 
@@ -169,7 +169,9 @@ The Modern table and Retro listing share the same parsed directory entries and n
 
 Retro additionally requests the server's `?ls=v` terminal listing through the embedded libcurl library. Matching ANSI rows supply presentation, while parsed JSON entries remain the source of navigation identities. An unavailable terminal representation falls back to the structured metadata without disabling directory browsing; cancellation still cancels the worker.
 
-Linux keeps glibc, pthread/dl/math and normal X11/font libraries dynamic. A fully static graphical Linux binary would reduce compatibility with host display/font services. The release is built against Debian 11/glibc 2.31 and conservatively requires that baseline or newer. An arbitrary native rebuild inherits the minimum libc version of the system used to build it. Debian packaging inspects the actual executable's GLIBC symbol versions and raises the declared libc dependency when a newer native rebuild needs it.
+The Name sort in `src/ordering.cpp` uses each matching pattern’s alphabetical positions. It sorts the full directory before filtering. The counts switch schedules up to two authenticated JSON requests for visible folders and a small range around the viewport. The count is the size of the validated one-level listing. Navigation and refresh invalidate the previous results.
+
+Linux links glibc, pthread/dl/math, X11, Wayland and the desktop graphics and font libraries dynamically. A fully static graphical Linux binary would reduce compatibility with host display/font services. The release is built against Debian 11/glibc 2.31 and conservatively requires that baseline or newer. An arbitrary native rebuild inherits the minimum libc version of the system used to build it. Debian packaging inspects the actual executable's GLIBC symbol versions and raises the declared libc dependency when a newer native rebuild needs it.
 
 Audit actual binary imports after compiler or build option changes:
 
@@ -223,9 +225,9 @@ cmake --build build/native/app --target retro-tests
 build/native/app/retro-tests
 ```
 
-Use `retro-tests.exe` on Windows. On Linux, an existing X11 session or a developer-provided Xvfb display can host it. It is a source test tool and is not included in the binary packages.
+Use `retro-tests.exe` on Windows. On Linux, run it in a Wayland or X11 session. Xvfb can supply a virtual X11 display. It is a source test tool and is not included in the binary packages.
 
-Two additional graphical harnesses exercise the 2.1.0 rendering fixes without changing the existing eight-suite CI inventory:
+Two additional graphical harnesses cover table layout and long Source lines independently of the eight standard suites.
 
 ```sh
 cmake --build build/native/app --target preview-layout-tests source-long-line-tests
@@ -234,6 +236,13 @@ build/native/app/source-long-line-tests
 ```
 
 Run them in an existing graphical session, or use a developer-provided Xvfb display on Linux. On Windows the executable names end in `.exe`. The layout harness covers adjacent pixel widths, multiple font sizes, scrollbars, wide CSV and hexadecimal byte tables. The Source harness covers long lines, horizontal endpoints, selection and UTF-8 boundaries. They are excluded from ordinary builds and runtime packages; the existing CI suites retain the input-limit and CSV regression cases.
+
+For a native Wayland check, run the following in a Wayland session. Repeat with `FLTK_BACKEND=x11` in an X11 session. Verify window size, selection, filtered navigation, the count switch, and Save As on both desktops.
+
+```sh
+env -u DISPLAY FLTK_BACKEND=wayland build/native/app/copyparty-viewer
+env -u DISPLAY FLTK_BACKEND=wayland build/native/app/retro-tests
+```
 
 ## GitHub CI and releases
 

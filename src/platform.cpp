@@ -10,9 +10,23 @@
 # include <windows.h>
 # include <dwmapi.h>
 # include <FL/platform.H>
+#elif defined(__linux__)
+# include <FL/platform.H>
+// FLTK can silently disable either backend if development packages are missing.
+# if !defined(FLTK_USE_WAYLAND) || !defined(FLTK_USE_X11)
+#  error "Copyparty Viewer requires both FLTK Wayland and X11 backends. See BUILDING.md."
+# endif
 #endif
 
 namespace cpv {
+bool using_wayland() noexcept {
+#ifdef __linux__
+    return fl_wl_display() != nullptr;
+#else
+    return false;
+#endif
+}
+
 void apply_titlebar_theme(Fl_Window& window, bool dark) noexcept {
 #ifdef _WIN32
     if (!window.shown()) return;

@@ -113,6 +113,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(200, candidate.read_bytes(), {"Content-Type": mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"})
         if path == "/":
             return self.listing({"dirs": [{"href": "folder/", "sz": 0, "ts": 1700000000}], "files": [{"href": "file.txt", "sz": 16, "ts": 1700000000}]})
+        if path == "/root/":
+            return self.listing({"dirs": [{"href": "Dir1/", "tags": {".files": 100}}, {"href": "Dir2/"}],
+                                 "files": [{"href": "file1"}, {"href": "file2"}]})
+        if path == "/root/Dir1/":
+            return self.listing({"dirs": [], "files": [{"href": "file" + str(i)} for i in range(1, 4)]})
+        if path == "/root/Dir2/":
+            return self.listing({"dirs": [], "files": []})
         if path == "/file.txt":
             return self.send(200, b"fixture payload\n", {"Content-Type": "text/plain"})
         if path == "/redirect":

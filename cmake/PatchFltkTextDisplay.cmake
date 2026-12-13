@@ -7,7 +7,7 @@ if(NOT DEFINED CPV_FLTK_SOURCE_DIR)
 endif()
 set(source_path "${CPV_FLTK_SOURCE_DIR}/src/Fl_Text_Display.cxx")
 file(READ "${source_path}" source)
-string(FIND "${source}" "CPV_TEXT_DISPLAY_LONG_LINES_210_R3" applied)
+string(FIND "${source}" "CPV_TEXT_DISPLAY_LONG_LINES_300_R1" applied)
 if(NOT applied EQUAL -1)
   return()
 endif()
@@ -34,7 +34,7 @@ endfunction()
 
 replace_once("static int countlines( const char *string );\n" [=[static int countlines( const char *string );
 
-// CPV_TEXT_DISPLAY_LONG_LINES_210_R3: Xft advances have a signed 16-bit field,
+// CPV_TEXT_DISPLAY_LONG_LINES_300_R1: Xft advances have a signed 16-bit field,
 // and server clipping does not limit a glyph request's length. Bound both
 // measurement and drawing; never modify the text or style buffers.
 static int cpv_text_batch_limit() {
@@ -115,13 +115,32 @@ static int cpv_text_cluster_length(const char *text, int length) {
   return at;
 }
 
+// Pango shapes an entire run on every width request. Within a single font
+// and buffer pass, repeated batches can reuse the previous measured width.
+struct CpvBatchMeasure {
+  const char *previous;
+  int length;
+  double width;
+
+  CpvBatchMeasure() : previous(NULL), length(0), width(0) {}
+  double measure(const char *text, int count) {
+    if (previous && length == count && memcmp(previous, text, count) == 0)
+      return width;
+    previous = text;
+    length = count;
+    width = fl_width(text, count);
+    return width;
+  }
+};
+
 static double cpv_text_width(const char *text, int length) {
   const int limit = cpv_text_batch_limit();
   if (length <= limit) return fl_width(text, length);
   double width = 0;
+  CpvBatchMeasure batch;
   for (int at = 0; at < length;) {
     const int count = cpv_text_batch_length(text + at, length - at, limit);
-    width += fl_width(text + at, count);
+    width += batch.measure(text + at, count);
     at += count;
   }
   return width;
@@ -135,9 +154,10 @@ static void cpv_text_draw(const char *text, int length, int x, int y, int left, 
   }
   const int overhang = 2 * fl_height();
   double pen = x;
+  CpvBatchMeasure batch;
   for (int at = 0; at < length;) {
     const int count = cpv_text_batch_length(text + at, length - at, limit);
-    const double width = fl_width(text + at, count);
+    const double width = batch.measure(text + at, count);
     if (pen + width + overhang >= left && pen - overhang <= right)
       fl_draw(text + at, count, (int)pen, y);
     pen += width;
@@ -188,9 +208,10 @@ replace_once([=[  // TODO: use binary search which may be quicker.
   const int limit = cpv_text_batch_limit();
   const bool batched = len > limit;
   if (batched) {
+    CpvBatchMeasure batch;
     while (skipped < len) {
       const int count = cpv_text_batch_length(s + skipped, len - skipped, limit);
-      const double width = fl_width(s + skipped, count);
+      const double width = batch.measure(s + skipped, count);
       if ((int)(skipped_width + width) > x || skipped + count == len) {
         s += skipped;
         len = count;
